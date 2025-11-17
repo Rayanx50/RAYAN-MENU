@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title> ECOPHAC MENU  (Admin-only Import/Export)</title>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* (احتفظت بنفس ستايل النسخة السابقة، مقتطف للوضوح) */
+:root{--bg1:#f0f6ff;--card:#ffffff;--accent:#2274a5;--success:#28a745;--danger:#dc3545}
+body { font-family: 'Cairo', sans-serif; margin:0; padding:20px; background: linear-gradient(135deg,var(--bg1),#cfe9ff); direction:rtl; color:#083344 }
+.container { max-width:1200px; margin:auto; }
+.header{display:flex;gap:15px;align-items:center;justify-content:space-between}
+.title{display:flex;align-items:center;gap:12px}
+.title h1{margin:0;font-size:22px}
+.controls{display:flex;gap:10px}
+.btn{padding:10px 14px;border:none;border-radius:10px;cursor:pointer;font-weight:600}
+.btn-admin{background:var(--accent);color:#fff}
+.btn-view{background:#0a9396;color:#fff}
+.btn-order{background:var(--success);color:#fff}
+.btn-secondary{background:#fff;border:1px solid #ddd}
+.address{font-weight:700}
+.cards { display:flex; flex-wrap:wrap; justify-content:center; gap:18px; margin-top:20px }
+.card { background:var(--card); border-radius:14px; box-shadow:0 8px 30px rgba(6,24,56,0.08); width:240px; padding:14px; display:flex; flex-direction:column; align-items:center; transition:0.25s; }
+.input, textarea{width:100%;padding:8px;margin-top:6px;border-radius:8px;border:1px solid #ddd;font-size:14px}
+.panel{display:none;background:#f8fbff;padding:18px;border-radius:12px;margin-top:18px}
+.order-log, .stock-info{background:#fff;padding:12px;border-radius:10px;max-height:320px;overflow:auto}
+.toast{position:fixed;left:20px;bottom:20px;background:#083344;color:#fff;padding:12px 16px;border-radius:10px;display:none}
+@media(max-width:720px){.cards{flex-direction:column;align-items:center}.card{width:92%}.header{flex-direction:column;align-items:flex-start}}
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <div class="title">
+      <h1>🍽️ ECOPHAC MENU </h1>
+      <div class="address" id="storeAddress">Designed by: Eng.Rayan</div>
+    </div>
+
+    <!-- التحكمات: ملاحظة الأزرار export/import مخفية افتراضياً -->
+    <div class="controls">
+      <button class="btn btn-admin" onclick="openAdmin()">📌 دخول المسؤول</button>
+      <button class="btn btn-view" onclick="openViewer()">📄 كشف الطلبات</button>
+      <!-- هذين الزرين سيظهرا فقط بعد دخول المسؤول -->
+      <button id="exportBtn" class="btn btn-secondary" onclick="exportData()" style="display:none">⬇️ تصدير بيانات</button>
+      <button id="importBtn" class="btn btn-secondary" onclick="importDataPrompt()" style="display:none">⬆️ استيراد بيانات</button>
+    </div>
+  </div>
+
+  <div class="cards" id="productCards"></div>
+
+  <div class="footer-actions">
+    <button class="btn btn-order" onclick="printOrders()">🖨️ طباعة/حفظ كشف الطلبات</button>
+    <button class="btn btn-secondary" onclick="toggleSound()">🔔 تبديل صوت الإشعارات</button>
+  </div>
+
+  <!-- لوحة المسؤول (مختصرة هنا، نفس الدوال السابقة تعمل) -->
+  <div id="adminPanel" class="panel">
+    <h2>لوحة المسؤول</h2>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-bottom:8px">
+      <button class="btn btn-admin" onclick="logoutAdmin()">🔒 تسجيل الخروج</button>
+    </div>
+    <!-- محتوى الإدارة (المنتجات، الطلبات، كلمات السر) -->
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+      <div>
+        <h3>➕ إضافة/تعديل منتج</h3>
+        <input id="newProductName" class="input" placeholder="اسم المنتج">
+        <input id="newProductStock" class="input" type="number" min="-1" placeholder="الكمية (-1 لغير محدود)">
+        <input id="newProductImage" class="input" type="file" accept="image/*">
+        <button class="btn btn-order" onclick="addOrEditProduct()">حفظ المنتج</button>
+      </div>
+      <div>
+        <h3>📦 إدارة المخزون والمنتجات</h3>
+        <div id="stockList" class="stock-info"></div>
+      </div>
+    </div>
+
+    <hr style="margin:12px 0">
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+      <div>
+        <h3>🔑 كلمات السر</h3>
+        <p class="small">كلمة سر المسؤول الحالي: <b id="curAdminPass"></b></p>
+        <input type="password" id="adminPassInput" class="input" placeholder="كلمة سر جديدة للمسؤول">
+        <p class="small">كلمة سر كشف الطلبات الحالي: <b id="curViewerPass"></b></p>
+        <input type="password" id="viewerPassInput" class="input" placeholder="كلمة سر جديدة لكشف الطلبات">
+        <button class="btn btn-order" onclick="updatePasswords()">تحديث كلمات السر</button>
+      </div>
+
+      <div>
+        <h3>📋 الطلبات</h3>
+        <div id="ordersList" class="order-log"></div>
+        <div style="margin-top:8px;display:flex;gap:8px">
+          <button class="btn btn-admin" onclick="clearOrders()">🗑️ مسح الكل</button>
+          <button class="btn btn-secondary" onclick="downloadOrdersCSV()">⬇️ تصدير CSV</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- كشف الطلبات -->
+  <div id="viewerPanel" class="panel">
+    <h2>📄 كشف الطلبات</h2>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-bottom:8px">
+      <button class="btn btn-view" onclick="logoutViewer()">🔒 تسجيل الخروج</button>
+      <button class="btn btn-secondary" onclick="document.getElementById('ordersViewer').innerHTML = DocumentOrdersHTML();">🔁 تحديث</button>
+    </div>
+    <div id="ordersViewer" class="order-log"></div>
+  </div>
+
+</div>
+
+<div class="toast" id="toast"></div>
+<audio id="beep" src="data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAESsAACJWAAACABAAZGF0YQAAAAA=" preload="auto"></audio>
+
+<script>
+/* ---- State & storage (كما في النسخة السابقة) ---- */
+const LS_PRODUCTS = 'ecophac_products_v2';
+const LS_ORDERS = 'ecophac_orders_v2';
+const LS_SETTINGS = 'ecophac_settings_v2';
+
+let settings = {
+  address: '📍 العنوان: شارع مثال 123',
+  adminPassword: 'N72BGAF4',
+  viewerPassword: 'Tgyfdyg123',
+  soundOn: true
+};
+
+let defaultProducts = {
+  "قهوة": { stock:25, img:"" },
+  "شاي": { stock:50, img:"" },
+  "نسكافيه بلاك": { stock:30, img:"" }
+};
+
+function loadState(){
+  const s = localStorage.getItem(LS_SETTINGS);
+  if(s) settings = JSON.parse(s);
+  const p = localStorage.getItem(LS_PRODUCTS);
+  if(!p) localStorage.setItem(LS_PRODUCTS, JSON.stringify(defaultProducts));
+  const o = localStorage.getItem(LS_ORDERS);
+  if(!o) localStorage.setItem(LS_ORDERS, JSON.stringify([]));
+}
+loadState();
+
+function saveSettings(){ localStorage.setItem(LS_SETTINGS, JSON.stringify(settings)); }
+function getProducts(){ return JSON.parse(localStorage.getItem(LS_PRODUCTS)||'{}'); }
+function saveProducts(products){ localStorage.setItem(LS_PRODUCTS, JSON.stringify(products)); }
+function getOrders(){ return JSON.parse(localStorage.getItem(LS_ORDERS)||'[]'); }
+function saveOrders(orders){ localStorage.setItem(LS_ORDERS, JSON.stringify(orders)); }
+
+/* ---- Render واجهة المنتجات ---- */
+function createProductCard(name){
+  const products = getProducts();
+  const prod = products[name];
+  const container = document.getElementById('productCards');
+  const card = document.createElement('div');
+  card.className='card';
+  card.id = 'card-'+name;
+  const img = prod.img || 'https://via.placeholder.com/120';
+  const statusText = (prod.stock===0)?'❌ غير متوفر':'متوفر';
+  card.innerHTML = `
+    <img id="img-${name}" src="${img}" alt="${name}">
+    <h3>${name}</h3>
+    <div class="meta"><div class="status available" id="status-${name}">${statusText}</div></div>
+    <input id="name-${name}" class="input" placeholder="اسمك">
+    <input id="qty-${name}" class="input" type="number" min="1" value="1" ${prod.stock!==-1?`max="${prod.stock}"`:''}>
+    <textarea id="note-${name}" class="input" placeholder="ملاحظات (اختياري)"></textarea>
+    <button class="btn btn-order" onclick="orderProduct('${name}')">إرسال الطلب</button>
+  `;
+  container.appendChild(card);
+}
+
+function loadProducts(){ document.getElementById('productCards').innerHTML=''; const products = getProducts(); for(const name in products) createProductCard(name); document.getElementById('storeAddress').textContent = settings.address; }
+loadProducts();
+
+/* ---- طلب منتج ---- */
+function orderProduct(name){
+  const products = getProducts();
+  const prod = products[name];
+  const qtyInput = document.getElementById('qty-'+name);
+  const userInput = document.getElementById('name-'+name);
+  const noteInput = document.getElementById('note-'+name);
+  const qty = parseInt(qtyInput.value);
+  const user = userInput.value.trim();
+  const note = noteInput.value.trim();
+  if(!user || isNaN(qty) || qty<1){ alert('من فضلك اكتب الاسم والكمية الصحيحة'); return; }
+  if(prod.stock!==-1 && qty>prod.stock){ alert('لا يمكن طلب أكثر من المتاح'); qtyInput.value=prod.stock; return; }
+  if(prod.stock!==-1) prod.stock -= qty;
+  products[name]=prod; saveProducts(products);
+  const orders = getOrders();
+  const order = {id: Date.now(), name: name, qty: qty, user:user, note:note, time: new Date().toISOString() };
+  orders.push(order); saveOrders(orders);
+  showToast(`${user} طلب ${qty} × ${name}`);
+  renderOrders(); loadProducts();
+}
+
+/* ---- فتح لوحة المسؤول (الآن تُظهر أزرار التصدير/الاستيراد فقط عند نجاح الدخول) ---- */
+function openAdmin(){
+  const pass = prompt('ادخل كلمة سر المسؤول:');
+  if(pass===settings.adminPassword){
+    document.getElementById('adminPanel').style.display='block';
+    document.getElementById('exportBtn').style.display='inline-block';
+    document.getElementById('importBtn').style.display='inline-block';
+    renderAdmin();
+  }
+  else alert('❌ كلمة سر خاطئة');
+}
+
+/* ---- تسجيل الخروج للمسؤول (يُخفي أزرار التصدير/الاستيراد) ---- */
+function logoutAdmin(){ 
+  if(confirm('هل تريد تسجيل الخروج من لوحة المسؤول؟')){
+    document.getElementById('adminPanel').style.display='none';
+    document.getElementById('exportBtn').style.display='none';
+    document.getElementById('importBtn').style.display='none';
+    alert('تم تسجيل الخروج بنجاح');
+  }
+}
+
+/* ---- فتح/غلق كشف الطلبات ---- */
+function openViewer(){
+  const pass = prompt('ادخل كلمة سر كشف الطلبات:');
+  if(pass===settings.viewerPassword){ document.getElementById('viewerPanel').style.display='block'; renderViewer(); }
+  else alert('❌ كلمة سر خاطئة');
+}
+function logoutViewer(){ if(confirm('هل تريد تسجيل الخروج من كشف الطلبات؟')) document.getElementById('viewerPanel').style.display='none'; }
+
+/* ---- وظائف الإدارة (إضافة منتج، تعديل مخزون، حذف...) ---- */
+function addOrEditProduct(){
+  const name = document.getElementById('newProductName').value.trim();
+  const stock = parseInt(document.getElementById('newProductStock').value);
+  const file = document.getElementById('newProductImage').files[0];
+  if(!name || isNaN(stock)){ alert('أدخل اسم وكمية صحيحة'); return; }
+  const products = getProducts();
+  const finish = (imgData)=>{
+    products[name] = {stock: stock, img: imgData||''};
+    saveProducts(products); loadProducts(); renderAdmin();
+    document.getElementById('newProductName').value=''; document.getElementById('newProductStock').value=''; document.getElementById('newProductImage').value='';
+  };
+  if(file){ const reader = new FileReader(); reader.onload = e=> finish(e.target.result); reader.readAsDataURL(file); }
+  else finish('');
+}
+
+function renderStockList(){
+  const products = getProducts(); const box = document.getElementById('stockList'); box.innerHTML='';
+  for(const name in products){
+    const p = products[name]; const amount = p.stock===-1? 'غير محدود' : p.stock;
+    const div = document.createElement('div'); div.style.marginBottom='8px';
+    div.innerHTML = `<b>${name}</b><br>
+      <input id="edit-${name}" class="input" type="number" min="-1" placeholder="كمية جديدة" style="width:45%;display:inline-block;margin-top:6px">
+      <div style="margin-top:6px">
+        <button class="btn btn-order" onclick="updateStock('${name}')">تحديث</button>
+        <button class="btn btn-admin" onclick="deleteProduct('${name}')">❌ حذف</button>
+        <span class="small">المتوفر: ${amount}</span>
+      </div>`;
+    box.appendChild(div);
+  }
+}
+
+function updateStock(name){
+  const products = getProducts();
+  const qty = parseInt(document.getElementById('edit-'+name).value);
+  if(!isNaN(qty) && qty>=-1) products[name].stock = qty;
+  saveProducts(products); renderStockList(); loadProducts();
+}
+
+function deleteProduct(name){ if(confirm(`هل أنت متأكد من حذف المنتج \"${name}\"؟`)){ const products = getProducts(); delete products[name]; saveProducts(products); renderStockList(); loadProducts(); showToast('تم حذف المنتج'); } }
+
+function renderAdmin(){ document.getElementById('curAdminPass') && (document.getElementById('curAdminPass').textContent = settings.adminPassword); document.getElementById('curViewerPass') && (document.getElementById('curViewerPass').textContent = settings.viewerPassword); renderStockList(); renderOrders(); }
+
+function updatePasswords(){ const a = document.getElementById('adminPassInput').value.trim(); const v = document.getElementById('viewerPassInput').value.trim(); if(a) settings.adminPassword=a; if(v) settings.viewerPassword=v; saveSettings(); document.getElementById('adminPassInput').value=''; document.getElementById('viewerPassInput').value=''; renderAdmin(); alert('تم تحديث كلمات السر'); }
+
+/* ---- Orders rendering ---- */
+function renderOrders(){ const orders = getOrders(); const box = document.getElementById('ordersList'); box.innerHTML=''; orders.slice().reverse().forEach(o=>{ const div = document.createElement('div'); div.style.padding='6px 0'; div.innerHTML = `<b>${o.user}</b> — ${o.name} × ${o.qty} — <span class="small">${new Date(o.time).toLocaleString()}</span> ${o.note?'<br>ملاحظة: '+o.note:''}`; box.appendChild(div); }); document.getElementById('ordersViewer') && (document.getElementById('ordersViewer').innerHTML = DocumentOrdersHTML()); }
+function DocumentOrdersHTML(){ const orders = getOrders(); let html=''; orders.forEach(o=>{ html += `<div style="border-bottom:1px solid #eee;padding:8px 0"><b>${o.user}</b> — ${o.name} × ${o.qty} — <span class="small">${new Date(o.time).toLocaleString()}</span>${o.note?'<br>ملاحظة: '+o.note:''}</div>`; }); return html; }
+function clearOrders(){ if(confirm('هل تريد مسح كل الطلبات؟')){ saveOrders([]); renderOrders(); showToast('تم مسح الطلبات'); } }
+function downloadOrdersCSV(){ const orders = getOrders(); if(!orders.length){ alert('لا يوجد طلبات للتصدير'); return; } let csv='اسم الزبون,المنتج,الكمية,التاريخ,ملاحظة\\n'; orders.forEach(o=>{ csv += `\"${o.user}\",\"${o.name}\",\"${o.qty}\",\"${o.time}\",\"${(o.note||'')}\"\\n`; }); const blob = new Blob([csv],{type:'text/csv;charset=utf-8;'}); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'orders_ecophac.csv'; a.click(); }
+
+/* ---- Export / Import (JSON) - المحصورة للمسؤول عبر اظهار الأزرار فقط عند الدخول ---- */
+function exportData(){ 
+  const data = {settings: settings, products: getProducts(), orders: getOrders()};
+  const a = document.createElement('a');
+  a.href = 'data:application/json;charset=utf-8,'+encodeURIComponent(JSON.stringify(data, null, 2));
+  a.download='ecophac_backup_'+new Date().toISOString()+'.json';
+  a.click();
+}
+
+function importDataPrompt(){
+  // اينما تم استدعاء هذه الدالة، عرض الزر يكون للمسؤول فقط (حسب فتح اللوحة)
+  const f = document.createElement('input');
+  f.type='file'; f.accept='application/json';
+  f.onchange = e=>{
+    const file = e.target.files[0];
+    if(!file) return;
+    const r = new FileReader();
+    r.onload = ev=>{
+      try{
+        const data = JSON.parse(ev.target.result);
+        // دمج: ندمج المنتجات والطلبات مع الموجودين (حسب طلبك)
+        if(data.products){
+          const existing = getProducts();
+          for(const k in data.products){
+            // إذا المنتج غير موجود نضيفه، وإذا موجود نترك المخزون الحالي (أو ندمجه حسب منطقك)
+            if(!existing[k]) existing[k] = data.products[k];
+            else {
+              // مثال دمج: نضيف الكمية المستوردة للموجودة إذا كانت الأرقام صحيحة
+              const existQty = parseInt(existing[k].stock) || 0;
+              const importQty = parseInt(data.products[k].stock) || 0;
+              existing[k].stock = existQty + importQty;
+              // إذا كانت هناك صورة جديدة، نستخدمها
+              if(data.products[k].img) existing[k].img = data.products[k].img;
+            }
+          }
+          saveProducts(existing);
+        }
+        if(data.orders){
+          const existingOrders = getOrders();
+          // ندمج الطلبات (نضيف الطلبات الغير موجودة بناءً على id أو time)
+          data.orders.forEach(o=>{
+            // تجنب الازدواج: نضيف فقط إذا لم يوجد id مطابق
+            const exists = existingOrders.some(ex=> ex.id && o.id && ex.id === o.id);
+            if(!exists) existingOrders.push(o);
+          });
+          saveOrders(existingOrders);
+        }
+        if(data.settings){
+          // لا نستبدل كلمات السر تلقائياً لأمان؛ ندمج العنوان فقط
+          if(data.settings.address) settings.address = data.settings.address;
+          saveSettings();
+        }
+        loadProducts(); renderAdmin(); alert('تم استيراد ودمج البيانات بنجاح');
+      }catch(err){ alert('خطأ في الملف أو صيغة البيانات'); }
+    };
+    r.readAsText(file);
+  };
+  f.click();
+}
+
+/* ---- Utilities ---- */
+function showToast(text){ const t = document.getElementById('toast'); t.textContent = text; t.style.display='block'; setTimeout(()=> t.style.display='none',3000); }
+function renderViewer(){ document.getElementById('ordersViewer').innerHTML = DocumentOrdersHTML(); }
+function printOrders(){ const w = window.open('','_blank'); w.document.write('<html><head><meta charset=\"utf-8\"><title>كشف الطلبات</title><style>body{font-family:Arial,Helvetica,sans-serif;direction:rtl;padding:20px}</style></head><body>'); w.document.write('<h2>كشف الطلبات — '+new Date().toLocaleString()+'</h2>'); w.document.write(DocumentOrdersHTML()); w.document.write('</body></html>'); w.document.close(); w.print(); }
+
+loadProducts(); renderAdmin(); renderOrders();
+</script>
+</body>
+</html>
